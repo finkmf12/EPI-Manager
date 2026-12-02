@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Building2, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/app/auth-context'
-import type { RegisterCompanyRequest } from '@/api/types'
+import { apiRequest } from '@/api/client'
+import type { CnpjCompanyData, RegisterCompanyRequest } from '@/api/types'
 
 export function RegisterPage() {
   const navigate = useNavigate()
@@ -19,9 +20,43 @@ export function RegisterPage() {
   })
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
+  const [cnpjFeedback, setCnpjFeedback] = useState('')
+  const [isLookingUpCnpj, setIsLookingUpCnpj] = useState(false)
 
   function update<K extends keyof RegisterCompanyRequest>(key: K, value: RegisterCompanyRequest[K]) {
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  async function lookupCnpj() {
+    setCnpjFeedback('')
+    setError('')
+    const cnpj = form.cnpj.trim()
+    if (cnpj.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() === 'DEMO0000000000') {
+      setCnpjFeedback('Identificador de demonstração: não é feita consulta externa.')
+      return
+    }
+    if (!cnpj) {
+      setCnpjFeedback('Informe o CNPJ antes de consultar.')
+      return
+    }
+
+    setIsLookingUpCnpj(true)
+    try {
+      const company = await apiRequest<CnpjCompanyData>(
+        `/api/v1/public/cnpj/${encodeURIComponent(cnpj)}`,
+      )
+      update('razaoSocial', company.razaoSocial)
+      update('nomeFantasia', company.nomeFantasia || '')
+      if (company.situacaoCadastral.toUpperCase() === 'ATIVA') {
+        setCnpjFeedback(`CNPJ encontrado e ATIVO — ${company.municipio}/${company.uf}.`)
+      } else {
+        setCnpjFeedback(`CNPJ encontrado, mas a situação cadastral é ${company.situacaoCadastral}. O cadastro será bloqueado.`)
+      }
+    } catch (caught) {
+      setCnpjFeedback(caught instanceof Error ? caught.message : 'Não foi possível consultar o CNPJ.')
+    } finally {
+      setIsLookingUpCnpj(false)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -97,8 +132,12 @@ export function RegisterPage() {
               </div>
               <div className="form-field">
                 <label htmlFor="cnpj">CNPJ ou identificador de demonstração *</label>
-                <input id="cnpj" value={form.cnpj} onChange={(event) => update('cnpj', event.target.value)} required maxLength={18} placeholder="00.000.000/0000-00" inputMode="text" />
-                <small>Para esta apresentação, usamos DEMO0000000000. É um identificador reservado e não representa um CNPJ real.</small>
+                <input id="cnpj" value={form.cnpj} onChange={(event) => { update('cnpj', event.target.value); setCnpjFeedback('') }} required maxLength={18} placeholder="00.000.000/0000-00" inputMode="text" />
+                <button className="text-link" type="button" onClick={lookupCnpj} disabled={isLookingUpCnpj || isAuthenticating}>
+                  {isLookingUpCnpj ? 'Consultando CNPJ...' : 'Consultar dados do CNPJ'}
+                </button>
+                {cnpjFeedback && <small role="status">{cnpjFeedback}</small>}
+                <small>Para demonstração, use DEMO0000000000. Esse identificador não representa um CNPJ real.</small>
               </div>
               <div className="form-field">
                 <label htmlFor="emailContato">E-mail da empresa</label>
@@ -127,7 +166,7 @@ export function RegisterPage() {
             </div>
 
             {error && <div className="form-error" role="alert">{error}</div>}
-            <button className="primary-button login-submit" type="submit" disabled={isAuthenticating}>
+            <button className="primary-button login-submit" type="submit" disabled={isAuthenticating || isLookingUpCnpj}>
               {isAuthenticating ? 'Cadastrando empresa...' : 'Cadastrar e acessar'} <ArrowRight size={17} />
             </button>
           </form>
