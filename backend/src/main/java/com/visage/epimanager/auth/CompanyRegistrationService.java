@@ -3,6 +3,8 @@ package com.visage.epimanager.auth;
 import com.visage.epimanager.auth.dto.RegisterCompanyRequest;
 import com.visage.epimanager.auth.dto.RegisterCompanyResponse;
 import com.visage.epimanager.common.CnpjValidator;
+import com.visage.epimanager.company.CnpjLookupService;
+import com.visage.epimanager.company.CnpjLookupService.CnpjCompanyData;
 import com.visage.epimanager.config.JwtProperties;
 import com.visage.epimanager.security.JwtService;
 import com.visage.epimanager.security.TenantSessionContext;
@@ -22,6 +24,7 @@ public class CompanyRegistrationService {
     private final AuthRepository authRepository;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
+    private final CnpjLookupService cnpjLookupService;
 
     public CompanyRegistrationService(
             JdbcTemplate jdbcTemplate,
@@ -29,18 +32,30 @@ public class CompanyRegistrationService {
             PasswordEncoder passwordEncoder,
             AuthRepository authRepository,
             JwtService jwtService,
-            JwtProperties jwtProperties) {
+            JwtProperties jwtProperties,
+            CnpjLookupService cnpjLookupService) {
         this.jdbcTemplate = jdbcTemplate;
         this.tenantSessionContext = tenantSessionContext;
         this.passwordEncoder = passwordEncoder;
         this.authRepository = authRepository;
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
+        this.cnpjLookupService = cnpjLookupService;
     }
 
     @Transactional
     public RegisterCompanyResponse register(RegisterCompanyRequest request) {
         String cnpj = CnpjValidator.normalizeAndValidate(request.cnpj());
+        CnpjCompanyData verifiedCompany = cnpjLookupService.lookupActiveForRegistration(cnpj);
+        String legalName = verifiedCompany == null
+                ? request.razaoSocial().trim()
+                : verifiedCompany.razaoSocial();
+        String tradeName = verifiedCompany == null
+                ? (request.nomeFantasia() == null || request.nomeFantasia().isBlank()
+                    ? null
+                    : request.nomeFantasia().trim())
+                : (verifiedCompany.nomeFantasia().isBlank() ? null : verifiedCompany.nomeFantasia());
+
         String adminEmail = request.emailAdministrador().trim().toLowerCase(Locale.ROOT);
         if (request.senhaAdministrador().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new IllegalArgumentException("A senha deve ter no máximo 72 bytes UTF-8.");
@@ -48,9 +63,6 @@ public class CompanyRegistrationService {
 
         UUID companyId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
-        String tradeName = request.nomeFantasia() == null || request.nomeFantasia().isBlank()
-                ? null
-                : request.nomeFantasia().trim();
         String contactEmail = request.emailContato() == null || request.emailContato().isBlank()
                 ? null
                 : request.emailContato().trim().toLowerCase(Locale.ROOT);
@@ -68,7 +80,7 @@ public class CompanyRegistrationService {
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 companyId,
-                request.razaoSocial().trim(),
+                legalName,
                 tradeName,
                 cnpj,
                 contactEmail,
@@ -104,7 +116,7 @@ public class CompanyRegistrationService {
 
         return new RegisterCompanyResponse(
                 companyId,
-                tradeName == null ? request.razaoSocial().trim() : tradeName,
+                tradeName == null ? legalName : tradeName,
                 userId,
                 adminEmail,
                 accessToken,
