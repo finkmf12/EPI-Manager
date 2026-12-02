@@ -42,7 +42,8 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> {
                     authorize.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll();
+                            .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/public/cnpj/**").permitAll();
                     if (registrationEnabled) {
                         authorize.requestMatchers(HttpMethod.POST, "/api/v1/auth/register-company").permitAll();
                     } else {
