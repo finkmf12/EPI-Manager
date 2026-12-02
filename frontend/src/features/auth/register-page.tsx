@@ -43,7 +43,7 @@ export function RegisterPage() {
     setIsLookingUpCnpj(true)
     try {
       const company = await apiRequest<CnpjCompanyData>(
-        `/api/v1/public/cnpj/${encodeURIComponent(cnpj)}`,
+        `/api/v1/public/cnpj/${encodeURIComponent(cnpj.replace(/[^a-zA-Z0-9]/g, ''))}`,
       )
       update('razaoSocial', company.razaoSocial)
       update('nomeFantasia', company.nomeFantasia || '')
