@@ -33,6 +33,15 @@ export interface RegisterCompanyRequest {
   senhaAdministrador: string
 }
 
+export interface CnpjCompanyData {
+  cnpj: string
+  razaoSocial: string
+  nomeFantasia: string
+  situacaoCadastral: string
+  municipio: string
+  uf: string
+}
+
 export interface RegisterCompanyResponse {
   companyId: string
   companyName: string
