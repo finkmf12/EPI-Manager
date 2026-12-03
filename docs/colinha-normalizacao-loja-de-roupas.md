@@ -1,3 +1,8 @@
+- 3FN: elimina dependências transitivas.
+A ideia principal da 3FN é: cada informação deve depender da chave primária, da chave inteira e de nada além da chave.
+
+
+
 # Colinha para apresentação — Normalização de Banco de Dados
 
 **Estudo de caso:** Loja de roupas  
